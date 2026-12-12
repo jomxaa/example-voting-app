@@ -57,18 +57,38 @@ Redis or gunicorn can change the result without any change in the PR.
 | Item | Value |
 |---|---|
 | Baseline commit | `63e9150ca17af4ed05880d4245e486481f73fcb4` |
-| Final commit on `assessment-ci` | `<FILL IN: git rev-parse HEAD>` |
-| Passing run | `<FILL IN: link to the green Actions run>` |
-| Runner image | `<FILL IN from the "Record tested commit and tool versions" step>` |
-| Docker client / server | `<FILL IN from the same step>` |
+| Final commit on `assessment-ci` | head of [PR #1](https://github.com/jomxaa/example-voting-app/pull/1); its latest check is the final result |
+| First passing run | [run 48987145202](https://github.com/jomxaa/example-voting-app/actions/runs/48987145202) on head `71d9e4f` (merge ref `691e389`) |
+| Deliberate failing run | [run 48987269999](https://github.com/jomxaa/example-voting-app/actions/runs/48987269999) on head `6f8461f` |
+| Runner image | GitHub-hosted `ubuntu-24.04`, image version 20261129.29.1 |
+| Docker client / server | 28.0.4 / 28.0.4 (buildx v0.39.1) |
+| curl | 8.5.0 |
 | actionlint (local lint of the workflow) | 1.7.7, no findings |
 
 ## Troubleshooting notes
 
-`<FILL IN: what failed during development, if anything, and whether it came
-from the application, the Docker configuration, container startup, or the CI
-check itself, plus what was changed.>`
+**First green run.** Attempt 1 got `HTTP 000` (connection refused: gunicorn
+was not listening yet) and attempt 2 got `HTTP 200`. This is why the check
+retries instead of sending a single request right after `docker run`.
 
-One deliberate check: a temporary commit that broke the app (for example an
-invalid gunicorn command) turned the check red with the container logs shown,
-and was then reverted. `<FILL IN: link to that red run>`
+**Deliberate red run (application startup failure).** Commit `6f8461f`
+temporarily changed the `CMD` in `vote/Dockerfile` to
+`gunicorn app:does_not_exist`. The image still **built successfully**, which
+shows why a build alone is not enough. The container then exited with code 1,
+the check stopped at once with `Container is 'exited' (not running)` instead of
+waiting for the full timeout, and the failure step printed the cause from the
+container logs: `Failed to find attribute 'does_not_exist' in 'app'` and
+`HaltServer 'App failed to load.'`. That commit was reverted in the next
+commit, so no application change remains in the PR.
+
+**Unrelated red check from an existing upstream workflow.** While the
+temporary commit touched `vote/**`, the repository's existing `Build Vote`
+workflow (`call-docker-build-vote.yaml`, inherited from upstream) also ran and
+failed with `Username and password required`. It calls a reusable
+build-and-push workflow that logs in to Docker Hub with secrets this fork does
+not have. It is not part of this check and only triggers when a PR changes
+`vote/**`; the final PR diff does not, so it does not run. I left it unchanged
+because editing it is outside the scope of this assessment.
+
+No change to the application or the Dockerfile was needed for the check to
+pass.
