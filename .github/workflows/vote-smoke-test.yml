@@ -1,0 +1,103 @@
+# Pull-request check: build the vote image and prove it actually serves HTTP.
+#
+# Passing  = ./vote/Dockerfile builds (default/final stage), a container from
+#            that exact image starts, and GET / on the published port returns
+#            HTTP 200 within the timeout.
+# Failing  = the build fails, the container exits, or no HTTP 200 arrives in
+#            time. Container status and logs are printed in the job output.
+name: vote image smoke test
+
+on:
+  pull_request:   # default activity types: opened, synchronize, reopened
+
+# Only reading the repository is needed. No secrets, no registry, no deploy.
+permissions:
+  contents: read
+
+concurrency:
+  group: vote-smoke-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  vote-smoke-test:
+    name: Build vote image and check HTTP 200 on /
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      IMAGE: vote-smoke:${{ github.sha }}
+      CONTAINER: vote-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+      HOST_PORT: "8080"
+      STARTUP_TIMEOUT_SECONDS: "60"
+
+    steps:
+      # Checks out the PR merge commit (the code proposed by this PR), not a fixed baseline.
+      - name: Check out PR code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Record tested commit and tool versions
+        run: |
+          echo "Tested commit (PR merge ref): $(git rev-parse HEAD)"
+          echo "PR head commit:               ${{ github.event.pull_request.head.sha }}"
+          echo "Runner image:                 ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          docker version --format 'Docker client {{.Client.Version}} / server {{.Server.Version}}'
+          docker buildx version
+          curl --version | head -n 1
+
+      # No --target: builds the Dockerfile's default (last) stage, which is "final".
+      - name: Build vote image from ./vote/Dockerfile
+        run: |
+          docker build \
+            --file ./vote/Dockerfile \
+            --tag "$IMAGE" \
+            ./vote
+
+      - name: Start container from the new image
+        run: |
+          docker run --detach \
+            --name "$CONTAINER" \
+            --publish "127.0.0.1:${HOST_PORT}:80" \
+            "$IMAGE"
+
+      - name: Wait for HTTP 200 on /
+        run: |
+          url="http://127.0.0.1:${HOST_PORT}/"
+          deadline=$(( SECONDS + STARTUP_TIMEOUT_SECONDS ))
+          attempt=0
+          while (( SECONDS < deadline )); do
+            attempt=$(( attempt + 1 ))
+
+            # Stop early if the container has already died: retrying cannot help.
+            state=$(docker inspect --format '{{.State.Status}}' "$CONTAINER")
+            if [[ "$state" != "running" ]]; then
+              echo "::error::Container is '$state' (not running) after $attempt attempt(s)."
+              exit 1
+            fi
+
+            # A connection error gives code 000; only an exact 200 counts as a pass.
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+                        --max-time 5 "$url" || true)
+            echo "Attempt $attempt: GET $url -> HTTP ${code:-000}"
+            if [[ "$code" == "200" ]]; then
+              echo "Smoke test passed: vote container served HTTP 200 on /."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::No HTTP 200 from $url within ${STARTUP_TIMEOUT_SECONDS}s (last code: ${code:-000})."
+          exit 1
+
+      - name: Show container status and logs (on failure)
+        if: failure()
+        run: |
+          echo "--- docker ps -a ---"
+          docker ps --all --filter "name=$CONTAINER"
+          echo "--- container state ---"
+          docker inspect --format 'Status={{.State.Status}} ExitCode={{.State.ExitCode}} Error={{.State.Error}}' "$CONTAINER" || true
+          echo "--- container logs ---"
+          docker logs "$CONTAINER" || true
+
+      - name: Remove test container
+        if: always()
+        run: docker rm --force "$CONTAINER" || true
