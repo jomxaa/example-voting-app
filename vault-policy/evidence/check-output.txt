@@ -1,0 +1,75 @@
+
+=== 0. Start fresh Vault dev server ===
+  VAULT_ADDR=http://127.0.0.1:8200
+  Vault v2.2.2 (c56e7e670bd8c79104c27b6c10138226538a6db2), built 2026-11-11T13:53:02Z
+  Root token: <redacted, used for setup only>
+
+=== 1. Root setup: verify KV v2 mount, install policy, create restricted token ===
+  Path               Plugin            Accessor                   Default TTL    Max TTL    Force No Cache    Replication    Seal Wrap    External Entropy Access    Options           Description                                                UUID                                    Version    Running Version         Running SHA256    Deprecation Status
+  ----               ------            --------                   -----------    -------    --------------    -----------    ---------    -----------------------    -------           -----------                                                ----                                    -------    ---------------         --------------    ------------------
+  secret/            kv                kv_0ef8103b                system         system     false             replicated     false        false                      map[version:2]    key/value secret storage                                   0c24c342-fd41-e890-7f4d-5faccf84b359    n/a        v0.27.0+builtin         n/a               supported
+  PASS  secret/ is a KV version 2 mount
+  Success! Uploaded policy: demo-a-reader
+  Installed policy demo-a-reader:
+    # demo-a-reader: least-privilege policy for the demo-a deployment job.
+    #
+    # The job only needs to read the current demo-a credentials from the KV v2
+    # engine mounted at secret/. With KV v2, `vault kv get -mount=secret demo-a`
+    # reads the API path secret/data/demo-a, so that exact path is granted, with
+    # the single "read" capability. No wildcard, no create/update/delete/list, no
+    # access to secret/metadata/*, to other secrets, or to sys/*.
+    path "secret/data/demo-a" {
+      capabilities = ["read"]
+    }
+  Restricted token: <redacted>. Policies from the creation response:
+    {
+      "policies": [
+        "demo-a-reader"
+      ],
+      "token_policies": [
+        "demo-a-reader"
+      ],
+      "identity_policies": null
+    }
+  PASS  restricted token carries only demo-a-reader (no default, root or identity policy)
+  PASS  root check: demo-a is absent before the creation-denial phase
+  PASS  root check: demo-b is absent before the creation-denial phase
+
+=== 2. Restricted token: create while demo-a and demo-b are absent (tests 'create') ===
+  PASS  kv put -mount=secret demo-a (absent) -> CLI exit 2, Code: 403 permission denied (expected denial)
+  PASS  POST /v1/secret/data/demo-a (absent) -> HTTP 403 permission denied (expected denial)
+  PASS  kv put -mount=secret demo-b (absent) -> CLI exit 2, Code: 403 permission denied (expected denial)
+  PASS  POST /v1/secret/data/demo-b (absent) -> HTTP 403 permission denied (expected denial)
+  PASS  root check: demo-a still absent after denied creates
+  PASS  root check: demo-b still absent after denied creates
+
+=== 3. Root setup: seed dummy secrets, create assessment-existing ===
+  seeded secret/demo-a (dummy value)
+  seeded secret/demo-b (dummy value)
+  created policy assessment-existing
+  assessment-new is absent
+
+=== 4. Restricted token: read and update existing secrets ===
+  PASS  kv get -mount=secret demo-a -> allowed, keys=["value"], value=<redacted dummy>
+  PASS  GET /v1/secret/data/demo-a -> HTTP 200, value=<redacted dummy>
+  PASS  kv get -mount=secret demo-b -> CLI exit 2, Code: 403 permission denied (expected denial)
+  PASS  GET /v1/secret/data/demo-b -> HTTP 403 permission denied (expected denial)
+  PASS  kv put -mount=secret demo-a (existing) -> CLI exit 2, Code: 403 permission denied (expected denial)
+  PASS  POST /v1/secret/data/demo-a (existing) -> HTTP 403 permission denied (expected denial)
+  PASS  kv put -mount=secret demo-b (existing) -> CLI exit 2, Code: 403 permission denied (expected denial)
+  PASS  POST /v1/secret/data/demo-b (existing) -> HTTP 403 permission denied (expected denial)
+  PASS  root check: demo-a still at version 1 (no write got through)
+  PASS  root check: demo-b still at version 1 (no write got through)
+
+=== 5. Restricted token: ACL policy administration ===
+  PASS  LIST /v1/sys/policies/acl -> HTTP 403 permission denied (expected denial)
+  PASS  GET /v1/sys/policies/acl/assessment-existing -> HTTP 403 permission denied (expected denial)
+  PASS  POST /v1/sys/policies/acl/assessment-new (create) -> HTTP 403 permission denied (expected denial)
+  PASS  POST /v1/sys/policies/acl/assessment-existing (update) -> HTTP 403 permission denied (expected denial)
+  PASS  DELETE /v1/sys/policies/acl/assessment-existing -> HTTP 403 permission denied (expected denial)
+  PASS  root check: assessment-new still absent
+  PASS  root check: assessment-existing unchanged
+
+=== Summary ===
+  27 passed, 0 failed
+  RESULT: PASS
