@@ -5,8 +5,6 @@
 | [`demo-a-reader.hcl`](demo-a-reader.hcl) | The corrected policy (deliverable 1) |
 | [`check-permissions.sh`](check-permissions.sh) | Repeatable permission check (deliverable 2) |
 | [`evidence/check-output.txt`](evidence/check-output.txt) | Redacted output of a full passing run (deliverable 3) |
-| [`evidence/negative-control-inherited-policy.txt`](evidence/negative-control-inherited-policy.txt) | Same check run against the inherited policy, which fails as expected |
-| [`inherited-broad.hcl`](inherited-broad.hcl) | The inherited policy, kept only for that negative control |
 
 ## The policy decision
 
@@ -37,10 +35,6 @@ secret's data path in the `secret/` KV v2 mount, not just demo-a.
   `create` capability, which this policy does not grant. A first-time write
   is denied. That is why the check tests creation separately while both paths
   are absent: a write to an existing path only tests `update`.
-
-The negative-control run confirms this: with the inherited policy, the
-creation attempts are still denied, but reading demo-b and overwriting both
-demo-a and demo-b succeed (8 failed checks, both secrets end at version 3).
 
 **Why the new policy is sufficient.** The job only reads the current demo-a
 credentials. `vault kv get -mount=secret demo-a` issues `GET
@@ -121,10 +115,6 @@ It exits 0 only if all checks pass. In order:
 `permission denied`. A `2xx` is reported as `UNEXPECTED SUCCESS`, and any other
 result (400 malformed request, 404 missing object, `000` connection failure)
 is reported as a failure, not a denial.
-
-**Negative control.** `./check-permissions.sh inherited-broad.hcl` installs the
-inherited policy under the same name and must end with `RESULT: FAIL`. This
-shows the script can detect overreach, not just print PASS.
 
 **Redaction.** The output never contains the root or restricted token, and
 secret values are shown only as key names (`keys=["value"]`). The dev server

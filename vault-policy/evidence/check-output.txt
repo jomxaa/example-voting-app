@@ -7,7 +7,7 @@
 === 1. Root setup: verify KV v2 mount, install policy, create restricted token ===
   Path               Plugin            Accessor                   Default TTL    Max TTL    Force No Cache    Replication    Seal Wrap    External Entropy Access    Options           Description                                                UUID                                    Version    Running Version         Running SHA256    Deprecation Status
   ----               ------            --------                   -----------    -------    --------------    -----------    ---------    -----------------------    -------           -----------                                                ----                                    -------    ---------------         --------------    ------------------
-  secret/            kv                kv_0ef8103b                system         system     false             replicated     false        false                      map[version:2]    key/value secret storage                                   0c24c342-fd41-e890-7f4d-5faccf84b359    n/a        v0.27.0+builtin         n/a               supported
+  secret/            kv                kv_c8a6edc1                system         system     false             replicated     false        false                      map[version:2]    key/value secret storage                                   4673d635-1d38-2229-6538-79f61b313d72    n/a        v0.27.0+builtin         n/a               supported
   PASS  secret/ is a KV version 2 mount
   Success! Uploaded policy: demo-a-reader
   Installed policy demo-a-reader:

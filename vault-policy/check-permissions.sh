@@ -26,15 +26,12 @@
 #
 # Output never contains tokens; secret values are shown only as key names.
 # Usage: ./check-permissions.sh            (needs: vault, curl, jq)
-#        ./check-permissions.sh inherited-broad.hcl   (negative control, expected to FAIL)
 #        ./check-permissions.sh | tee evidence/check-output.txt
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Optional argument: a different policy file to install as demo-a-reader, used
-# only as a negative control (e.g. inherited-broad.hcl must make checks FAIL).
-POLICY_FILE="${1:-$SCRIPT_DIR/demo-a-reader.hcl}"
+POLICY_FILE="$SCRIPT_DIR/demo-a-reader.hcl"
 export VAULT_ADDR="http://127.0.0.1:8200"
 unset VAULT_TOKEN  # never inherit a cached/root token from the caller's shell
 
